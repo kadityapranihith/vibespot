@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
+import { checkRateLimit, getClientIp } from '@/lib/security';
 
 /**
  * In-memory short-term deduplication cache (sessionId:path -> timestamp)
@@ -21,6 +22,12 @@ setInterval(() => {
  */
 export async function POST(request: NextRequest) {
   try {
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`visit:${ip}`, 60, 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json({ success: false, rateLimited: true }, { status: 429 });
+    }
+
     const body = await request.json().catch(() => ({}));
     const { path = '/', sessionId, deviceType = 'desktop', referrer } = body;
 
@@ -62,7 +69,7 @@ export async function POST(request: NextRequest) {
         });
       }
       console.warn('Analytics insert error:', error.message);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: 'Failed to record visit' }, { status: 500 });
     }
 
     return NextResponse.json({ success: true });

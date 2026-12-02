@@ -26,6 +26,7 @@ import {
   formatRating,
   getOverallRating,
   isValidCoordinate,
+  parseSafeHttpUrl,
 } from '@/lib/utils';
 
 interface PlaceDetailClientProps {
@@ -241,9 +242,9 @@ export function PlaceDetailClient({ place, returnQuery }: PlaceDetailClientProps
               )}
 
               {/* Google Maps External Action Button */}
-              {place.maps_url ? (
+              {parseSafeHttpUrl(place.maps_url) ? (
                 <a
-                  href={place.maps_url}
+                  href={parseSafeHttpUrl(place.maps_url) as string}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full flex items-center justify-center gap-2 bg-stone-900 hover:bg-stone-800 text-white font-bold py-3.5 px-6 rounded-xl text-sm transition-all shadow-xs hover:scale-[1.01]"

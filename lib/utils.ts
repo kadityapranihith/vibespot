@@ -257,3 +257,23 @@ export function getFirebaseErrorMessage(code: string): string {
   };
   return messages[code] || (code ? `Authentication error (${code}). Please check Firebase Console.` : 'An unexpected error occurred. Please try again.');
 }
+
+/**
+ * Validate external HTTP/HTTPS URLs so dangerous schemes (javascript:, data:) are rejected.
+ * Returns null if empty, or undefined if malformed/disallowed protocol.
+ */
+export function parseSafeHttpUrl(raw: unknown): string | null | undefined {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}

@@ -23,8 +23,8 @@ export async function verifyAdminRequest(
     return { error: 'Invalid or expired authentication token', status: 401 };
   }
 
-  if (!decoded.email || !isUserAdmin(decoded.email)) {
-    return { error: 'Forbidden: Admin access required', status: 403 };
+  if (!decoded.email || !decoded.emailVerified || !isUserAdmin(decoded.email)) {
+    return { error: 'Forbidden: Verified admin access required', status: 403 };
   }
 
   return { user: decoded };

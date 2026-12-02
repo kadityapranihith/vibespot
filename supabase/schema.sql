@@ -28,7 +28,8 @@ create table if not exists public.place_ratings (
   primary key (place_id, firebase_uid)
 );
 
-create or replace view public.place_rating_summary as
+create or replace view public.place_rating_summary
+with (security_invoker = true) as
 select
   place_id,
   round(avg(price_rating)::numeric, 2) as avg_price_rating,
@@ -38,8 +39,32 @@ select
 from public.place_ratings
 group by place_id;
 
+create table if not exists public.page_visits (
+  id bigint generated always as identity primary key,
+  path text not null default '/',
+  session_id text,
+  device_type text default 'desktop',
+  referrer text,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_page_visits_created_at on public.page_visits (created_at desc);
+
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  topic text not null default 'other',
+  subject text,
+  description text not null,
+  sender_name text,
+  sender_email text,
+  status text not null default 'new',
+  created_at timestamptz not null default now()
+);
+
 alter table public.places enable row level security;
 alter table public.place_ratings enable row level security;
+alter table public.page_visits enable row level security;
+alter table public.feedback enable row level security;
 
 drop policy if exists "public read published places" on public.places;
 create policy "public read published places"
@@ -50,12 +75,11 @@ drop policy if exists "service role writes places" on public.places;
 -- Dashboard / service role bypasses RLS. Owners can also insert via service key.
 
 drop policy if exists "public read ratings" on public.place_ratings;
-create policy "public read ratings"
-  on public.place_ratings for select
-  using (true);
+-- Raw place_ratings (containing firebase_uid) are read/written server-side via service_role only.
 
--- Ratings are written through Next.js /api/ratings with the service role key.
 grant usage on schema public to anon, authenticated;
 grant select on public.places to anon, authenticated;
-grant select on public.place_ratings to anon, authenticated;
-grant select on public.place_rating_summary to anon, authenticated;
+revoke all on table public.place_ratings from anon, authenticated;
+revoke all on public.place_rating_summary from anon, authenticated;
+revoke all on table public.page_visits from anon, authenticated;
+revoke all on table public.feedback from anon, authenticated;

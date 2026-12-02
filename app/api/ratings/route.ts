@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyIdToken } from '@/lib/firebase/admin';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
+import { checkRateLimit, getClientIp } from '@/lib/security';
 
 /**
  * GET /api/ratings
@@ -98,6 +99,15 @@ export async function POST(request: NextRequest) {
     const firebaseUid = decoded.uid;
     if (!firebaseUid) {
       return NextResponse.json({ error: 'Unable to derive user identity from token' }, { status: 401 });
+    }
+
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`ratings:${firebaseUid}:${ip}`, 20, 5 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many rating requests. Please wait a few minutes.' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+      );
     }
 
     // 4. Parse body
@@ -205,6 +215,15 @@ export async function DELETE(request: NextRequest) {
     const firebaseUid = decoded.uid;
     if (!firebaseUid) {
       return NextResponse.json({ error: 'Unable to derive user identity from token' }, { status: 401 });
+    }
+
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`ratings:${firebaseUid}:${ip}`, 20, 5 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many rating requests. Please wait a few minutes.' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+      );
     }
 
     const placeIdParam = request.nextUrl.searchParams.get('place_id');

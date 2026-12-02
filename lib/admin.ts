@@ -1,13 +1,11 @@
-// Default authorized admin emails for WhyStayIn
+// Server-only fallback admin emails (override via server env var ADMIN_EMAILS)
 const DEFAULT_ADMIN_EMAILS = [
   'adityapranihith123@gmail.com',
   'pranihithaditya@gmail.com',
 ];
 
 export function getAdminEmails(): string[] {
-  const envEmails =
-    process.env.ADMIN_EMAILS ||
-    process.env.NEXT_PUBLIC_ADMIN_EMAILS;
+  const envEmails = process.env.ADMIN_EMAILS;
 
   if (!envEmails) return DEFAULT_ADMIN_EMAILS;
 

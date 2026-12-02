@@ -53,7 +53,11 @@ CREATE TABLE IF NOT EXISTS public.page_visits (
 );
 
 -- Index for fast time & hourly queries
-CREATE INDEX IF NOT EXISTS idx_page_visits_created_at ON public.page_visits (created_at DESC);`;
+CREATE INDEX IF NOT EXISTS idx_page_visits_created_at ON public.page_visits (created_at DESC);
+
+-- Enable Row Level Security (only server service_role can read/write)
+ALTER TABLE public.page_visits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.page_visits FROM anon, authenticated;`;
 
 export function AnalyticsDashboard({ getIdToken }: AnalyticsDashboardProps) {
   const [data, setData] = useState<MetricsData | null>(null);

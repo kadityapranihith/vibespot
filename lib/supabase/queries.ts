@@ -1,7 +1,15 @@
 import { supabase, isSupabaseConfigured } from './client';
+import { getSupabaseAdmin } from './server';
 import type { Place, PlaceRatingSummary, FilterState } from '@/types';
 import { SAMPLE_PLACES } from '@/lib/data/sample-places';
 import { normalizeTags } from '@/lib/utils';
+
+function getSummaryClient() {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    return getSupabaseAdmin();
+  }
+  return supabase;
+}
 
 interface PlaceWithSummaryRaw extends Omit<Place, 'avg_price_rating' | 'avg_ambience' | 'avg_food_quality' | 'rating_count'> {
   place_rating_summary?: PlaceRatingSummary[] | PlaceRatingSummary | null;
@@ -35,7 +43,7 @@ export async function getPublishedPlaces(): Promise<Place[]> {
         .select('*')
         .eq('is_published', true)
         .order('name', { ascending: true }),
-      supabase
+      getSummaryClient()
         .from('place_rating_summary')
         .select('*'),
     ]);
@@ -94,7 +102,7 @@ export async function getPlaceById(id: string): Promise<Place | null> {
         .eq('id', id)
         .eq('is_published', true)
         .single(),
-      supabase
+      getSummaryClient()
         .from('place_rating_summary')
         .select('*')
         .eq('place_id', id)
@@ -145,7 +153,7 @@ export async function getRatingSummary(placeId: string): Promise<PlaceRatingSumm
   }
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await getSummaryClient()
       .from('place_rating_summary')
       .select('*')
       .eq('place_id', placeId)
@@ -153,24 +161,6 @@ export async function getRatingSummary(placeId: string): Promise<PlaceRatingSumm
 
     if (error) return null;
     return data as PlaceRatingSummary;
-  } catch {
-    return null;
-  }
-}
-
-export async function getUserRating(placeId: string, firebaseUid: string) {
-  if (!isSupabaseConfigured()) return null;
-
-  try {
-    const { data, error } = await supabase
-      .from('place_ratings')
-      .select('*')
-      .eq('place_id', placeId)
-      .eq('firebase_uid', firebaseUid)
-      .single();
-
-    if (error) return null;
-    return data;
   } catch {
     return null;
   }

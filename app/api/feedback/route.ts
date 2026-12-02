@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { verifyAdminRequest } from '@/lib/admin-server';
+import { checkRateLimit, getClientIp } from '@/lib/security';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * POST /api/feedback
@@ -8,12 +11,39 @@ import { verifyAdminRequest } from '@/lib/admin-server';
  */
 export async function POST(request: NextRequest) {
   try {
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`feedback:${ip}`, 5, 10 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many feedback submissions. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+      );
+    }
+
     const body = await request.json();
     const { topic = 'other', subject, description, sender_name, sender_email } = body;
 
     if (!description || typeof description !== 'string' || !description.trim()) {
       return NextResponse.json(
         { error: 'Please enter a description for your feedback.' },
+        { status: 400 }
+      );
+    }
+
+    const cleanDescription = description.trim();
+    if (cleanDescription.length > 2000) {
+      return NextResponse.json(
+        { error: 'Description must be 2000 characters or fewer.' },
+        { status: 400 }
+      );
+    }
+
+    const cleanSubject = subject ? String(subject).trim().slice(0, 200) : null;
+    const cleanName = sender_name ? String(sender_name).trim().slice(0, 100) : null;
+    const cleanEmail = sender_email ? String(sender_email).trim().slice(0, 254) : null;
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      return NextResponse.json(
+        { error: 'Please enter a valid email address.' },
         { status: 400 }
       );
     }
@@ -26,10 +56,10 @@ export async function POST(request: NextRequest) {
       .from('feedback')
       .insert({
         topic: cleanTopic,
-        subject: subject ? String(subject).trim() : null,
-        description: description.trim(),
-        sender_name: sender_name ? String(sender_name).trim() : null,
-        sender_email: sender_email ? String(sender_email).trim() : null,
+        subject: cleanSubject,
+        description: cleanDescription,
+        sender_name: cleanName,
+        sender_email: cleanEmail,
         status: 'new',
         created_at: new Date().toISOString(),
       })
@@ -71,7 +101,7 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Supabase feedback GET error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: 'Failed to load feedback' }, { status: 500 });
     }
 
     return NextResponse.json({ feedback: data || [] });
@@ -114,7 +144,7 @@ export async function PATCH(request: NextRequest) {
 
     if (error) {
       console.error('Supabase feedback PATCH error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: 'Failed to update feedback' }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, feedback: data });
@@ -145,7 +175,7 @@ export async function DELETE(request: NextRequest) {
 
     if (error) {
       console.error('Supabase feedback DELETE error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: 'Failed to delete feedback' }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, message: 'Feedback removed' });

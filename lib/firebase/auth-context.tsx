@@ -12,7 +12,6 @@ import {
   sendPasswordResetEmail,
 } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from './config';
-import { isUserAdmin } from '@/lib/admin';
 
 interface AuthContextType {
   user: User | null;
@@ -30,6 +29,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -37,11 +37,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      setLoading(false);
+
+    let cancelled = false;
+    let latestRequest = 0;
+
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      const requestId = ++latestRequest;
+      setUser(firebaseUser);
+
+      if (!firebaseUser) {
+        setIsAdmin(false);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const token = await firebaseUser.getIdToken();
+        const res = await fetch('/api/auth/admin-status', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        const data = res.ok ? await res.json() : { isAdmin: false };
+        if (!cancelled && requestId === latestRequest) {
+          setIsAdmin(Boolean(data.isAdmin));
+        }
+      } catch {
+        if (!cancelled && requestId === latestRequest) {
+          setIsAdmin(false);
+        }
+      } finally {
+        if (!cancelled && requestId === latestRequest) {
+          setLoading(false);
+        }
+      }
     });
-    return unsubscribe;
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
@@ -80,8 +114,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!currentUser) return null;
     return currentUser.getIdToken();
   }, []);
-
-  const isAdmin = useMemo(() => isUserAdmin(user?.email), [user?.email]);
 
   // Synchronous analytics suppression cache for admin devices
   useEffect(() => {
